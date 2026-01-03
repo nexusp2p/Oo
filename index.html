@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AirtimeFlow | Master Suite</title>
+    <style>
+        :root { --p: #2563eb; --s: #10b981; --bg: #f8fafc; --dark: #1e293b; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 10px; }
+        .card { max-width: 480px; margin: auto; background: white; border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); overflow: hidden; }
+        .header { background: var(--p); color: white; padding: 25px; text-align: center; cursor: pointer; user-select: none; }
+        .content { padding: 20px; }
+        input, select, button { width: 100%; padding: 14px; margin: 8px 0; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 14px; box-sizing: border-box; }
+        button { background: var(--p); color: white; border: none; font-weight: bold; cursor: pointer; }
+        button:disabled { background: #cbd5e1; }
+        .hidden { display: none; }
+        
+        /* Control Center Styling */
+        .control-panel { background: #fffbeb; padding: 15px; border-radius: 15px; border: 1px solid #fef3c7; margin-bottom: 20px; }
+        .admin-item { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; margin-bottom: 8px; border-radius: 10px; font-size: 11px; }
+        label { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; display: block; margin-top: 10px; }
+        
+        /* Scanner Simulation */
+        .scanner-box { width: 100%; height: 160px; background: #0f172a; border-radius: 15px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px dashed #334155; }
+        .laser { position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: #10b981; box-shadow: 0 0 15px #10b981; display: none; }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+        .scanning .laser { display: block; animation: scan 1.5s linear infinite; }
+        .scan-bar { position: absolute; bottom: 0; left: 0; height: 5px; background: var(--s); width: 0%; transition: 0.2s; }
+
+        #calc { text-align: center; font-weight: bold; color: var(--s); font-size: 18px; }
+        #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: white; padding: 10px 20px; border-radius: 50px; font-size: 11px; display: none; z-index: 10000; }
+    </style>
+</head>
+<body>
+
+<div id="toast">✅ <span id="toastMsg">User just converted ₦2,000</span></div>
+
+<div class="card">
+    <div class="header" onclick="checkSecret()">
+        <h2 style="margin:0">AirtimeFlow</h2>
+        <p style="font-size:11px; opacity:0.8;">Fully Managed Control Panel</p>
+    </div>
+
+    <div class="content">
+        <div id="userUI">
+            <div id="transferStep" class="hidden" style="text-align:center; background:#f0fdf4; padding:20px; border-radius:15px; border:2px dashed var(--s);">
+                <p style="font-weight:bold; color:var(--s);">VERIFICATION SUCCESS</p>
+                <a id="dialLink" href="#" style="background:var(--s); color:white; padding:15px; display:block; border-radius:12px; text-decoration:none; font-weight:bold; margin-top:10px;">⚡ TAP TO SEND AIRTIME</a>
+                <p style="font-size:11px; margin-top:10px;">ID: <b id="dispId"></b></p>
+            </div>
+
+            <form id="airForm">
+                <input type="text" name="fullName" placeholder="Bank Account Name" required>
+                <input type="number" id="amt" name="amount" placeholder="Amount (₦)" required>
+                <div id="calc">Payout: ₦0.00</div>
+                <select name="network" id="net"><option value="MTN">MTN</option><option value="AIRTEL">Airtel</option><option value="GLO">Glo</option></select>
+                <input type="tel" id="uPhone" name="phoneNumber" placeholder="Phone Number" required>
+                <select id="bank" required><option value="058">GTBank</option><option value="999992">OPay</option><option value="50211">Kuda</option></select>
+                <input type="number" id="acc" placeholder="Account Number" required>
+                
+                <div style="display:flex; gap:10px; font-size:11px; margin:10px 0;">
+                    <input type="checkbox" id="tCheck" onchange="document.getElementById('subBtn').disabled = !this.checked" style="width:20px; height:20px;">
+                    <span>I agree that my details are correct and I am the owner of this airtime. Fraud will be reported.</span>
+                </div>
+                <button type="submit" id="subBtn" disabled>Convert Airtime</button>
+            </form>
+        </div>
+
+        <div id="kycModal" class="hidden" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:9999; display:flex; align-items:center; justify-content:center;">
+            <div class="card" style="width:90%; padding:20px;">
+                <h3 style="margin:0;">Identity Verification</h3>
+                <p style="font-size:11px; color:gray; margin-bottom:15px;">Required for all airtime transactions.</p>
+                <input type="text" id="kName" placeholder="Full Legal Name">
+                <input type="number" id="kBVN" placeholder="11-Digit BVN">
+                <input type="number" id="kNIN" placeholder="11-Digit NIN">
+                
+                <div class="scanner-box" id="sBox" onclick="document.getElementById('kFile').click()">
+                    <div class="laser"></div>
+                    <div id="sText" style="color:#94a3b8; font-size:12px; text-align:center;">📸 TAP TO UPLOAD ID CARD</div>
+                    <div class="scan-bar" id="sBar"></div>
+                </div>
+                <input type="file" id="kFile" class="hidden" accept="image/*" onchange="runScan(this)">
+                
+                <button onclick="submitKYC()" id="kBtn" style="background:var(--s); display:none; margin-top:15px;">Verify & Finish</button>
+                <button onclick="document.getElementById('kycModal').classList.add('hidden')" style="background:gray;">Cancel</button>
+            </div>
+        </div>
+
+        <div id="adminLogin" class="hidden"><input type="password" id="pass" placeholder="Master Key"><button onclick="login()">Open Dashboard</button></div>
+        <div id="adminUI" class="hidden">
+            <div class="control-panel">
+                <h4 style="margin:0;">Control Center</h4>
+                <label>Auto-Paystack Payment</label>
+                <select id="setAuto"><option value="OFF">OFF (Manual)</option><option value="ON">ON (Instant)</option></select>
+                <label>Manual Payout Button</label>
+                <select id="setPayBtn"><option value="ON">Visible</option><option value="OFF">Hidden</option></select>
+                <label>WhatsApp Support</label><input type="text" id="setWA">
+                <label>Admin Recipient Number</label><input type="text" id="setSim">
+                <label>Rate (0.80 = 80%)</label><input type="number" step="0.01" id="setRate">
+                <label>Min Amount (₦)</label><input type="number" id="setMin">
+                <label>MTN Transfer Code</label><input type="text" id="setMtn">
+                <label>Airtel Transfer Code</label><input type="text" id="setAirtel">
+                <label>Glo Transfer Code</label><input type="text" id="setGlo">
+                <label>Maintenance Mode</label><select id="setMaint"><option value="OFF">Live</option><option value="ON">Maintenance</option></select>
+                <button onclick="saveSettings()" style="background:var(--dark); margin-top:10px;">Apply Changes</button>
+            </div>
+            <div id="kycPending"></div>
+            <div id="adminLogs"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxBKgQC6bR_-7SVerRUFlNCdg-5ysWPdJDnpWvUz9uV9vddzmA_VKBPoa5a5bZlAQSb/exec";
+    let CONF = { rate: 0.8 }; let idImgData = ""; let clicks = 0;
+
+    function loadApp() { fetch(SCRIPT_URL).then(r => r.json()).then(d => { CONF = d; }); }
+    loadApp();
+
+    // Instant Calculation
+    document.getElementById('amt').oninput = e => {
+        document.getElementById('calc').innerText = `Payout: ₦${(e.target.value * CONF.rate).toLocaleString()}`;
+    };
+
+    // Trust Toasts
+    setInterval(() => {
+        const names = ["Tunde", "Chidi", "Blessing", "Musa", "Abiodun", "Sarah"];
+        document.getElementById('toastMsg').innerText = `${names[Math.floor(Math.random()*names.length)]} just exchanged ₦${(Math.floor(Math.random()*5)+1)*1000}`;
+        document.getElementById('toast').style.display = 'block';
+        setTimeout(() => document.getElementById('toast').style.display = 'none', 3000);
+    }, 15000);
+
+    // Scanner
+    function runScan(input) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            idImgData = e.target.result;
+            const box = document.getElementById('sBox');
+            box.classList.add('scanning');
+            document.getElementById('sText').innerHTML = "🔍 <b>SCANNING...</b>";
+            let w = 0;
+            let itv = setInterval(() => {
+                w += 5; document.getElementById('sBar').style.width = w + "%";
+                if(w >= 100) { clearInterval(itv); box.classList.remove('scanning'); document.getElementById('sText').innerHTML = "✅ <b>MATCHED</b>"; document.getElementById('kBtn').style.display = 'block'; }
+            }, 100);
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+
+    function submitKYC() {
+        const ph = document.getElementById('uPhone').value;
+        const fd = new FormData();
+        fd.append("action", "submitKYC"); fd.append("phone", ph);
+        fd.append("fullName", document.getElementById('kName').value);
+        fd.append("bvn", document.getElementById('kBVN').value);
+        fd.append("nin", document.getElementById('kNIN').value);
+        fd.append("idImage", idImgData);
+        fetch(SCRIPT_URL, { method: "POST", body: fd }).then(() => { alert("KYC Submitted!"); document.getElementById('kycModal').classList.add('hidden'); });
+    }
+
+    document.getElementById('airForm').onsubmit = function(e) {
+        e.preventDefault();
+        const ph = document.getElementById('uPhone').value;
+        fetch(SCRIPT_URL + "?action=checkKYC&phone=" + ph).then(r => r.text()).then(status => {
+            if(status === "Verified") {
+                const fd = new FormData(this);
+                fd.append("bankLabel", document.getElementById('bank').value + "," + document.getElementById('acc').value);
+                fetch(SCRIPT_URL, { method: 'POST', body: fd }).then(r => r.json()).then(d => {
+                    const net = document.getElementById('net').value;
+                    let code = (net === "MTN") ? CONF.mtn : (net === "AIRTEL") ? CONF.airtel : CONF.glo;
+                    document.getElementById('dialLink').href = "tel:" + encodeURIComponent(code.replace("{sim}", CONF.adminPhone).replace("{amt}", document.getElementById('amt').value));
+                    document.getElementById('dispId').innerText = d.id;
+                    document.getElementById('airForm').classList.add('hidden');
+                    document.getElementById('transferStep').classList.remove('hidden');
+                });
+            } else { document.getElementById('kycModal').classList.remove('hidden'); }
+        });
+    };
+
+    function login() {
+        const p = document.getElementById('pass').value;
+        fetch(SCRIPT_URL + "?id=" + p).then(r => r.json()).then(res => {
+            document.getElementById('adminLogin').classList.add('hidden');
+            document.getElementById('adminUI').classList.remove('hidden');
+            document.getElementById('setAuto').value = res.config.autoPay;
+            document.getElementById('setPayBtn').value = res.config.payBtn;
+            document.getElementById('setWA').value = res.config.waPhone;
+            document.getElementById('setSim').value = res.config.adminPhone;
+            document.getElementById('setRate').value = res.config.rate;
+            document.getElementById('setMin').value = res.config.minAmt;
+            document.getElementById('setMtn').value = res.config.mtn;
+            document.getElementById('setAirtel').value = res.config.airtel;
+            document.getElementById('setGlo').value = res.config.glo;
+            document.getElementById('setMaint').value = res.config.maint;
+
+            let kHtml = "<h4>KYC Pending</h4>";
+            res.kyc.slice(1).forEach(row => {
+                if(row[6] === "Pending") kHtml += `<div class="admin-item">${row[2]} (${row[1]})<br>BVN: ${row[3]} | NIN: ${row[4]}<br><a href="${row[5]}" target="_blank">ID PHOTO</a> <button onclick="apprKYC('${row[1]}')">VERIFY</button></div>`;
+            });
+            document.getElementById('kycPending').innerHTML = kHtml;
+            document.getElementById('adminLogs').innerHTML = "<h4>Transactions</h4>" + res.data.slice(1).reverse().map(row => `<div class="admin-item">${row[1]} | ₦${row[6]} | ${row[8]} ${res.config.payBtn === 'ON' ? `<button onclick="payout('${row[1]}','${row[6]}','${row[7]}','${p}')">PAY NOW</button>` : ''}</div>`).join('');
+        });
+    }
+
+    function saveSettings() {
+        const fd = new FormData();
+        fd.append("action", "saveSettings"); fd.append("password", document.getElementById('pass').value);
+        fd.append("newAutoPay", document.getElementById('setAuto').value); fd.append("newPayBtn", document.getElementById('setPayBtn').value);
+        fd.append("newWA", document.getElementById('setWA').value); fd.append("newSim", document.getElementById('setSim').value);
+        fd.append("newRate", document.getElementById('setRate').value); fd.append("newMin", document.getElementById('setMin').value);
+        fd.append("newMtn", document.getElementById('setMtn').value); fd.append("newAirtel", document.getElementById('setAirtel').value);
+        fd.append("newGlo", document.getElementById('setGlo').value); fd.append("newMaint", document.getElementById('setMaint').value);
+        fetch(SCRIPT_URL, { method: "POST", body: fd }).then(() => location.reload());
+    }
+
+    function checkSecret() { clicks++; if(clicks === 5) { document.getElementById('userUI').classList.add('hidden'); document.getElementById('adminLogin').classList.remove('hidden'); } setTimeout(() => clicks = 0, 3000); }
+</script>
+</body>
+</html>
